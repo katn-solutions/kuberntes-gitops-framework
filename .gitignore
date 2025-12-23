@@ -1,0 +1,24 @@
+# Jsonnet bundler
+vendor/
+.jsonnetfile.lock.json
+
+# Generated resources (examples only, not committed to framework)
+**/generated/
+
+# OS files
+.DS_Store
+*.swp
+*.swo
+*~
+
+# IDE
+.idea/
+.vscode/
+*.iml
+
+# Temporary files
+*.tmp
+nohup.out
+
+# Local configuration (users create from examples)
+config/organization.libsonnet

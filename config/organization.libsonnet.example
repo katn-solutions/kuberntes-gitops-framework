@@ -1,0 +1,200 @@
+// Organization Configuration Template
+//
+// Copy this file to 'organization.libsonnet' and customize for your organization.
+// This file is the single source of truth for organization-specific values.
+//
+// cp organization.libsonnet.example organization.libsonnet
+// vim organization.libsonnet
+
+{
+  // Organization Identity
+  organization: {
+    name: 'acme-corp',                    // Short name (used in resource names)
+    domain: 'acme.io',                    // Primary domain
+    display_name: 'ACME Corporation',     // Full legal name
+  },
+
+  // Git Repository Configuration
+  git: {
+    org: 'acme-corp',                     // GitHub/GitLab organization
+    repo: 'kubernetes-platform',          // Repository name
+    url: 'ssh://git@github.com/acme-corp/kubernetes-platform.git',
+    branch: 'main',                       // Primary branch
+  },
+
+  // Cloud Provider Configuration
+  cloud: {
+    // AWS Configuration
+    aws: {
+      region: 'us-east-1',                // Primary AWS region
+      accounts: {
+        // Separate AWS accounts per realm (recommended for isolation)
+        iam: '111111111111',              // IAM/SSO account
+        dev: '222222222222',              // Development workloads
+        internal: '333333333333',         // Internal/operations tools
+        production: '444444444444',       // Production workloads
+      },
+    },
+
+    // GCP Configuration (if using)
+    gcp: {
+      project_id: 'acme-production',
+      region: 'us-central1',
+    },
+
+    // Azure Configuration (if using)
+    azure: {
+      subscription_id: 'xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx',
+      resource_group: 'acme-production',
+      region: 'eastus',
+    },
+  },
+
+  // Container Registry Configuration
+  registry: {
+    // ECR format
+    ecr: {
+      dev: '222222222222.dkr.ecr.us-east-1.amazonaws.com',
+      internal: '333333333333.dkr.ecr.us-east-1.amazonaws.com',
+      production: '444444444444.dkr.ecr.us-east-1.amazonaws.com',
+    },
+    // Or Docker Hub, Harbor, etc.
+    // docker_hub: 'registry.hub.docker.com/acme-corp',
+    // harbor: 'harbor.acme.io',
+  },
+
+  // OIDC / Identity Provider Configuration
+  oidc: {
+    issuer_url: 'https://dex.internal.acme.io',  // Dex, Keycloak, Okta, etc.
+    groups: {
+      admin: 'admin@acme.io',             // Full cluster admin access
+      ops: 'ops@acme.io',                 // Operations team
+      engineering: 'engineering@acme.io', // Engineering team
+      onboarding: 'onboarding@acme.io',   // New hires (dev only)
+    },
+  },
+
+  // RBAC Role Names
+  rbac: {
+    roles: {
+      admin: 'platform-admin',
+      ops: 'platform-ops',
+      engineering: 'platform-engineering',
+    },
+  },
+
+  // DNS / Domain Configuration
+  domains: {
+    internal: 'internal.acme.io',        // Internal services (VPN-only)
+    external: 'acme.io',                 // Public-facing services
+    wildcard_cert: true,                 // Use wildcard TLS certs?
+  },
+
+  // Vault Configuration
+  vault: {
+    address: 'https://vault.internal.acme.io:8200',
+    namespace: '',                        // Vault Enterprise namespace (if using)
+    mount_points: {
+      infra: 'infra',                     // Infrastructure secrets
+      apps: 'kv',                         // Application secrets (key-value)
+      database: 'database',               // Dynamic database credentials
+    },
+  },
+
+  // Monitoring / Observability
+  observability: {
+    prometheus: {
+      retention: '30d',                   // Metrics retention
+      remote_write: true,                 // Use Thanos/remote storage?
+    },
+    loki: {
+      retention: '30d',                   // Log retention
+    },
+    alerting: {
+      slack_webhook: 'https://hooks.slack.com/services/YOUR/WEBHOOK/URL',
+      pagerduty_key: 'your-pagerduty-integration-key',
+    },
+  },
+
+  // Resource Paths (internal, rarely changed)
+  paths: {
+    apps: './apps/resources',
+    cluster: './cluster/resources',
+    infra: './infra/overlays',
+  },
+
+  // Cluster Configuration
+  clusters: {
+    // Development Realm
+    dev: {
+      // AWS clusters
+      charlie: {
+        cloud: 'aws',
+        region: 'us-east-1',
+        account: self.cloud.aws.accounts.dev,
+      },
+      delta: {
+        cloud: 'aws',
+        region: 'us-east-1',
+        account: self.cloud.aws.accounts.dev,
+      },
+    },
+
+    // Internal Realm
+    internal: {
+      alpha: {
+        cloud: 'aws',
+        region: 'us-east-1',
+        account: self.cloud.aws.accounts.internal,
+      },
+      bravo: {
+        cloud: 'aws',
+        region: 'us-east-1',
+        account: self.cloud.aws.accounts.internal,
+      },
+    },
+
+    // Production Realm
+    production: {
+      yankee: {
+        cloud: 'aws',
+        region: 'us-east-1',
+        account: self.cloud.aws.accounts.production,
+      },
+      zulu: {
+        cloud: 'aws',
+        region: 'us-east-1',
+        account: self.cloud.aws.accounts.production,
+      },
+    },
+  },
+
+  // Helper Functions
+  helpers: {
+    // Generate ECR image URL
+    ecr_image(realm, service, tag='latest')::
+      local account = $.cloud.aws.accounts[realm];
+      local region = $.cloud.aws.region;
+      '%s.dkr.ecr.%s.amazonaws.com/%s:%s' % [account, region, service, tag],
+
+    // Generate IAM role ARN
+    iam_role(cluster, role_name)::
+      local account = $.cloud.aws.accounts[self.get_realm_for_cluster(cluster)];
+      'arn:aws:iam::%s:role/%s' % [account, role_name],
+
+    // Get realm for a cluster name
+    get_realm_for_cluster(cluster)::
+      if std.objectHas($.clusters.dev, cluster) then 'dev'
+      else if std.objectHas($.clusters.internal, cluster) then 'internal'
+      else if std.objectHas($.clusters.production, cluster) then 'production'
+      else error 'Unknown cluster: ' + cluster,
+
+    // Generate domain name
+    fqdn(service, realm, subdomain=null)::
+      local domain = if realm == 'production' then $.domains.external else $.domains.internal;
+      if subdomain != null then
+        '%s.%s.%s' % [service, subdomain, domain]
+      else
+        '%s.%s' % [service, domain],
+  },
+}
